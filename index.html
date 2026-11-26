@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horas extras e sobreaviso</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: uma coluna de cartões numerados (dados, lançamentos, resultado), em índigo sobre cinza frio. */
+  :root {
+    --cor: #3f3d9e; --cor-forte: #33318a; --sobre-cor: #ffffff; --cor-clara: #eeeefb;
+    --fundo: #f4f5f9; --cartao: #ffffff; --campo: #ffffff; --cab: #f1f2f7; --linha: var(--linha); --borda: #d5d7e0;
+    --texto: #1d1f2b; --suave: #5d6173;
+    --erro: #b3261e; --erro-fundo: #fdecea; --aviso: #7a4d00; --aviso-fundo: #fff4d6;
+    color-scheme: light;   /* visual único, sempre claro, mesmo quando o navegador está no tema escuro */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding-block: 24px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 20px; }
+  section { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  h2 { font-size: 17px; margin: 0 0 4px; color: var(--cor); }
+  .dica { color: var(--suave); font-size: 13.5px; margin: 0 0 12px; }
+  .grade { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--suave); }
+  input, select { font: inherit; color: var(--texto); padding: 7px 9px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); min-height: 36px; }
+  input:focus, select:focus { outline: 2px solid var(--cor); outline-offset: 1px; }
+  .largo { flex: 1 1 260px; }
+  .medio { width: 150px; }
+  .curto { width: 100px; }
+  h3 { font-size: 14px; margin: 16px 0 8px; }
+  .base { margin-top: 14px; padding: 10px 12px; background: var(--cor-clara); border-radius: 6px; font-size: 14px; }
+  .linha { padding: 10px 0; border-top: 1px solid var(--linha); }
+  .linha:first-child { border-top: 0; }
+  .erro { color: var(--erro); background: var(--erro-fundo); border-radius: 6px; padding: 7px 10px; margin-top: 8px; font-size: 13.5px; }
+  .erro:empty { display: none; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 7px 14px; border: 1px solid var(--cor); background: var(--cartao); color: var(--cor); min-height: 36px; }
+  button:hover { background: var(--cor-clara); }
+  button.remover { border-color: var(--borda); color: var(--suave); }
+  button.principal { background: var(--cor); color: var(--sobre-cor); font-weight: 600; padding: 10px 22px; }
+  button.principal:hover { background: var(--cor-forte); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .lista { margin-top: 14px; }
+  .lista h3 { margin: 0 0 4px; color: var(--suave); font-weight: 600; }
+  .item { padding: 8px 0; border-top: 1px solid var(--linha); }
+  .item-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .item-texto { flex: 1 1 260px; font-variant-numeric: tabular-nums; }
+  .item.invalido .item-texto { color: var(--erro); }
+  button.pequeno { min-height: 30px; padding: 3px 12px; font-size: 13px; border-color: var(--borda); color: var(--suave); }
+  .vazio { color: var(--suave); font-size: 13.5px; }
+  .rolagem { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 6px 0 14px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--linha); text-align: left; white-space: nowrap; }
+  th { background: var(--cab); font-size: 12.5px; vertical-align: bottom; }
+  .d { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 600; border-bottom: 0; }
+  .resumo { max-width: 380px; }
+  .resumo .total td { font-size: 16px; font-weight: 700; border-top: 2px solid var(--texto); border-bottom: 0; }
+  .avisos { color: var(--aviso); background: var(--aviso-fundo); border-radius: 6px; padding: 8px 12px; margin: 0 0 14px; font-size: 13.5px; }
+  .avisos ul, .pendente ul { margin: 4px 0 0; padding-left: 20px; }
+  .pendente { color: var(--suave); }
+  .rodape { font-size: 13px; color: var(--suave); margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Horas extras e sobreaviso</h1>
+  <p class="sub">Preencha os dados, confira o cálculo e baixe o relatório em PDF para enviar ao RH. Nada é enviado para fora do seu computador. O preenchimento fica guardado só neste navegador, por até 7 dias, para você não perder o que já lançou, e é apagado quando você baixa o PDF.</p>
+  <div class="avisos" id="rascunho" hidden></div>
+
+  <section>
+    <h2>1. Seus dados</h2>
+    <div class="grade">
+      <label class="largo">Nome completo <input id="nome" autocomplete="off"></label>
+      <label>Mês de referência
+        <select id="mes">
+          <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+          <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+          <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+          <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+        </select>
+      </label>
+      <label>Ano <input id="ano" class="curto" inputmode="numeric" maxlength="4"></label>
+      <label>Salário bruto mensal (R$) <input id="salario" class="medio" inputmode="decimal" placeholder="6.600,00" autocomplete="off"></label>
+      <label>Jornada semanal (horas) <input id="jornada" class="curto" inputmode="decimal" placeholder="44" autocomplete="off"></label>
+    </div>
+
+    <h3>Horário normal de segunda a sexta</h3>
+    <div class="grade">
+      <label>Entrada <input type="time" id="sem-e1"></label>
+      <label>Saída para o intervalo <input type="time" id="sem-s1"></label>
+      <label>Volta do intervalo <input type="time" id="sem-e2"></label>
+      <label>Saída <input type="time" id="sem-s2"></label>
+    </div>
+    <p class="dica" style="margin:6px 0 0">Sem intervalo? Preencha só os dois primeiros campos.</p>
+
+    <h3>Horário normal de sábado</h3>
+    <div class="grade">
+      <label>Entrada <input type="time" id="sab-e1"></label>
+      <label>Saída <input type="time" id="sab-s1"></label>
+    </div>
+    <p class="dica" style="margin:6px 0 0">Deixe em branco se não trabalha aos sábados.</p>
+
+    <div class="erro" id="erro-dados"></div>
+    <div class="base" id="base" hidden></div>
+  </section>
+
+  <section>
+    <h2>2. Horas extras</h2>
+    <p class="dica">Lance só o período que ficou fora do seu horário normal. Se o fim for menor que o início, a página entende que passou da meia-noite.</p>
+    <form class="grade" id="form-he"></form>
+    <div class="erro" id="erro-novo-he"></div>
+    <div class="lista" id="lista-he"></div>
+  </section>
+
+  <section>
+    <h2>3. Sobreaviso</h2>
+    <p class="dica">Lance cada escala em que ficou à disposição. O horário normal de trabalho que cair dentro da escala é descontado automaticamente.</p>
+    <form class="grade" id="form-sob"></form>
+    <div class="erro" id="erro-novo-sob"></div>
+    <div class="lista" id="lista-sob"></div>
+  </section>
+
+  <section>
+    <h2>4. Acionamentos</h2>
+    <p class="dica">Lance cada vez que foi chamado e trabalhou durante o sobreaviso. Essas horas são pagas como hora extra e saem do sobreaviso.</p>
+    <form class="grade" id="form-aci"></form>
+    <div class="erro" id="erro-novo-aci"></div>
+    <div class="lista" id="lista-aci"></div>
+  </section>
+
+  <section>
+    <h2>5. Resultado</h2>
+    <div id="resultado"></div>
+    <div class="erro" id="pendente-pdf" style="margin:0 0 12px"></div>
+    <button class="principal" id="baixar" disabled>Baixar relatório em PDF</button>
+    <button class="remover" id="limpar" type="button">Limpar tudo</button>
+    <p class="rodape">Valores brutos. Os reflexos em DSR, férias e 13º e os descontos de INSS e IRRF são calculados pela folha de pagamento.</p>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   CONFIGURAÇÃO: altere aqui se a convenção coletiva previr outros valores.
+   ===================================================================== */
+const CONFIG = {
+  pctDiaUtil: 50,            // % de acréscimo da hora extra de segunda a sexta
+  pctSabado: 50,             // % de acréscimo da hora extra aos sábados
+  pctDomingoFeriado: 100,    // % de acréscimo da hora extra em domingos e feriados
+  pctNoturno: 20,            // % do adicional noturno (22h às 5h)
+  divisorSobreaviso: 3,      // hora de sobreaviso = hora normal ÷ este número
+  minimoAcionamentoMin: 0,   // mínimo pago por acionamento, em minutos (0 = sem mínimo)
+  // Feriados estaduais e municipais: 'DD/MM' (todo ano) ou 'DD/MM/AAAA' (só naquele ano).
+  feriadosExtras: []
+};
+
+/* ============================ Utilitários ============================ */
+const MIN_DIA = 1440, NOT_FIM = 300, NOT_INI = 1320;   // 05:00 e 22:00 em minutos
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+const p2 = n => String(n).padStart(2, '0');
+// Arredonda para centavos; o toFixed(6) antes evita erro de ponto flutuante em valores terminados em meio centavo.
+const round2 = v => Math.round(parseFloat((v * 100).toFixed(6))) / 100;
+const fmtNum = (v, casas = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+// Mostra 2 casas quando o número é exato com 2 casas; senão mostra 4, para o RH conseguir refazer a conta.
+const fmtExato = v => fmtNum(v, Math.abs(v - Math.round(v * 100) / 100) < 1e-9 ? 2 : 4);
+const fmtMoeda = v => 'R$ ' + fmtNum(v);
+const fmtHora = min => { const m = ((min % MIN_DIA) + MIN_DIA) % MIN_DIA; return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };
+const fmtDur = min => Math.floor(min / 60) + 'h' + p2(min % 60);
+const partes = dia => { const d = new Date(dia * 86400000); return { a: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), sem: d.getUTCDay() }; };
+const fmtData = dia => { const x = partes(dia); return p2(x.d) + '/' + p2(x.m) + ' ' + DIAS[x.sem]; };
+const fmtDataLonga = dia => { const x = partes(dia); return p2(x.d) + '/' + p2(x.m) + '/' + x.a; };
+
+function hm(s) {                       // 'HH:MM' -> minutos
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s || '');
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return +m[1] * 60 + +m[2];
+}
+function diaAbs(s) {                   // 'AAAA-MM-DD' -> número do dia
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return null;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  if (new Date(t).getUTCDate() !== +m[3]) return null;
+  return t / 86400000;
+}
+function parseValor(s) {               // '6.600,00', '6600', '6600.50' -> número
+  s = String(s || '').replace(/[R$\s]/g, '');
+  if (!s) return NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
+}
+const intersec = (a1, b1, a2, b2) => { const a = Math.max(a1, a2), b = Math.min(b1, b2); return b > a ? [a, b] : null; };
+
+/* ============================== Feriados ============================== */
+const cacheFeriados = {};
+function feriadosDoAno(ano, cfg) {
+  const chave = ano + '|' + cfg.feriadosExtras.join(',');
+  if (cacheFeriados[chave]) return cacheFeriados[chave];
+  const set = new Set();
+  [[1, 1], [21, 4], [1, 5], [7, 9], [12, 10], [2, 11], [15, 11], [20, 11], [25, 12]]
+    .forEach(([d, m]) => set.add(Date.UTC(ano, m - 1, d) / 86400000));
+  // Sexta-feira Santa: dois dias antes da Páscoa
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4,
+        f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+        i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7,
+        m = Math.floor((a + 11 * h + 22 * l) / 451),
+        mesP = Math.floor((h + l - 7 * m + 114) / 31), diaP = ((h + l - 7 * m + 114) % 31) + 1;
+  set.add(Date.UTC(ano, mesP - 1, diaP) / 86400000 - 2);
+  cfg.feriadosExtras.forEach(s => {
+    const x = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(String(s).trim());
+    if (x && (!x[3] || +x[3] === ano)) set.add(Date.UTC(ano, +x[2] - 1, +x[1]) / 86400000);
+  });
+  return (cacheFeriados[chave] = set);
+}
+const ehFeriado = (dia, cfg) => feriadosDoAno(partes(dia).a, cfg).has(dia);
+
+/* ========================= Regras de cálculo ========================= */
+// Períodos de horário normal que caem entre a e b (em minutos absolutos).
+function periodosNormais(a, b, horario, cfg) {
+  const res = [];
+  for (let dia = Math.floor(a / MIN_DIA) - 1; dia <= Math.floor((b - 1) / MIN_DIA); dia++) {
+    if (ehFeriado(dia, cfg)) continue;
+    const sem = partes(dia).sem;
+    const lista = sem >= 1 && sem <= 5 ? horario.semana : sem === 6 ? horario.sabado : [];
+    for (const [e, s] of lista) {
+      const x = intersec(a, b, dia * MIN_DIA + e, dia * MIN_DIA + s + (s <= e ? MIN_DIA : 0));
+      if (x) res.push(x);
+    }
+  }
+  return res;
+}
+
+// Divide o período em trechos (por dia e por diurno/noturno) e calcula cada um.
+function precificar(a, b, hora, cfg, fatorMinimo) {
+  const cortes = [a, b];
+  for (let dia = Math.floor(a / MIN_DIA); dia <= Math.floor(b / MIN_DIA); dia++)
+    [0, NOT_FIM, NOT_INI].forEach(t => { const c = dia * MIN_DIA + t; if (c > a && c < b) cortes.push(c); });
+  cortes.sort((x, y) => x - y);
+  const linhas = [];
+  for (let i = 0; i < cortes.length - 1; i++) {
+    const ini = cortes[i], fim = cortes[i + 1], dia = Math.floor(ini / MIN_DIA), tod = ini % MIN_DIA;
+    const noturno = tod < NOT_FIM || tod >= NOT_INI;
+    const sem = partes(dia).sem, feriado = ehFeriado(dia, cfg);
+    const nomeDia = feriado ? 'Feriado' : sem === 0 ? 'Domingo' : sem === 6 ? 'Sábado' : 'Dia útil';
+    const pct = feriado || sem === 0 ? cfg.pctDomingoFeriado : sem === 6 ? cfg.pctSabado : cfg.pctDiaUtil;
+    const min = fim - ini;
+    const horas = (min / 60) * (noturno ? 60 / 52.5 : 1) * fatorMinimo;
+    const fator = (noturno ? 1 + cfg.pctNoturno / 100 : 1) * (1 + pct / 100);
+    linhas.push({
+      dia, ini, fim, min, horas, fator,
+      tipo: nomeDia + (noturno ? ', noturna' : ', diurna') + (fatorMinimo > 1 ? ' (mínimo)' : ''),
+      valor: round2(horas * hora * fator)
+    });
+  }
+  return linhas;
+}
+
+function calcular(ent, cfg) {
+  const R = { faltas: [], errosDados: [], erros: { he: {}, sob: {}, aci: {} }, avisos: [], base: null,
+              he: [], sob: [], aci: [], totais: null, temErro: false, temLancamento: false };
+  const erro = (grupo, id, msg) => { (R.erros[grupo][id] = R.erros[grupo][id] || []).push(msg); R.temErro = true; };
+
+  /* ---- Parte 1: dados e horário normal ---- */
+  const salario = parseValor(ent.salario), jornada = parseValor(ent.jornada), ano = parseInt(ent.ano, 10);
+  if (!String(ent.nome || '').trim()) R.faltas.push('nome completo');
+  if (!(ano >= 2000 && ano <= 2100)) R.faltas.push('ano de referência');
+  if (!(salario > 0)) R.faltas.push('salário bruto');
+  if (!(jornada > 0)) R.faltas.push('jornada semanal');
+  if (jornada > 44) R.errosDados.push('A jornada semanal informada passa de 44 horas, que é o máximo legal. Confira o valor.');
+
+  const periodo = (e, s, rotulo) => {
+    if (!e && !s) return null;
+    const a = hm(e), b = hm(s);
+    if (a === null || b === null || a === b) { R.errosDados.push('O horário de ' + rotulo + ' está incompleto.'); return null; }
+    return [a, b];
+  };
+  const horario = {
+    semana: [periodo(ent.semE1, ent.semS1, 'segunda a sexta (antes do intervalo)'), periodo(ent.semE2, ent.semS2, 'segunda a sexta (depois do intervalo)')].filter(Boolean),
+    sabado: [periodo(ent.sabE1, ent.sabS1, 'sábado')].filter(Boolean)
+  };
+  if (!horario.semana.length && !R.errosDados.length) R.faltas.push('horário normal de segunda a sexta');
+  const dur = lista => lista.reduce((t, [e, s]) => t + ((s - e + MIN_DIA) % MIN_DIA), 0);
+  const minSemana = dur(horario.semana) * 5 + dur(horario.sabado);
+  if (jornada > 0 && horario.semana.length && !R.errosDados.length && Math.abs(minSemana - jornada * 60) > 0.5)
+    R.errosDados.push('Os horários informados somam ' + fmtDur(minSemana) + ' por semana, mas a jornada informada é de ' +
+      fmtDur(Math.round(jornada * 60)) + '. Corrija a jornada ou os horários.');
+
+  if (R.errosDados.length) R.temErro = true;
+  if (R.faltas.length || R.errosDados.length) return R;
+
+  const divisor = jornada * 5, hora = salario / divisor;
+  R.base = { salario, jornada, divisor, hora, horaSob: hora / cfg.divisorSobreaviso, horario, ano, mes: +ent.mes };
+
+  /* ---- Leitura dos lançamentos ---- */
+  const lerSimples = (lista, grupo) => {
+    const res = [];
+    for (const l of lista) {
+      if (!l.data && !l.ini && !l.fim) continue;
+      const d = diaAbs(l.data), i = hm(l.ini), f = hm(l.fim);
+      if (d === null || i === null || f === null) { erro(grupo, l.id, 'Preencha a data, o início e o fim.'); continue; }
+      if (i === f) { erro(grupo, l.id, 'O início e o fim estão iguais.'); continue; }
+      const a = d * MIN_DIA + i; let b = d * MIN_DIA + f; if (b <= a) b += MIN_DIA;
+      res.push({ id: l.id, a, b });
+    }
+    return res;
+  };
+  const he = lerSimples(ent.he, 'he'), aci = lerSimples(ent.aci, 'aci'), sob = [];
+  for (const l of ent.sob) {
+    if (!l.dataIni && !l.horaIni && !l.dataFim && !l.horaFim) continue;
+    const d1 = diaAbs(l.dataIni), d2 = l.dataFim ? diaAbs(l.dataFim) : d1, i = hm(l.horaIni), f = hm(l.horaFim);
+    if (d1 === null || d2 === null || i === null || f === null) { erro('sob', l.id, 'Preencha a data e a hora de início e de fim.'); continue; }
+    const a = d1 * MIN_DIA + i; let b = d2 * MIN_DIA + f;
+    if (b <= a && d1 === d2) b += MIN_DIA;                 // mesma data e fim menor: virou a meia-noite
+    if (b <= a) { erro('sob', l.id, 'O fim tem que ser depois do início.'); continue; }
+    sob.push({ id: l.id, a, b });
+  }
+  R.temLancamento = he.length + sob.length + aci.length > 0;
+
+  /* ---- Conferências ---- */
+  const trechoNormal = x => 'das ' + fmtHora(x[0]) + ' às ' + fmtHora(x[1]) + ' de ' + fmtData(Math.floor(x[0] / MIN_DIA));
+  const conferirNormal = (l, grupo) => {
+    const n = periodosNormais(l.a, l.b, horario, cfg);
+    if (n.length) erro(grupo, l.id, 'O período ' + n.map(trechoNormal).join(' e ') +
+      ' faz parte do seu horário normal e já está pago no salário. Lance só o que ficou fora dele.');
+  };
+  he.forEach((h, k) => {
+    conferirNormal(h, 'he');
+    if (he.slice(0, k).some(g => intersec(h.a, h.b, g.a, g.b))) erro('he', h.id, 'Este período coincide com outra hora extra já lançada.');
+    const escalas = sob.filter(s => intersec(h.a, h.b, s.a, s.b));
+    if (escalas.length) {
+      erro('he', h.id, 'Esta hora extra coincide com uma escala de sobreaviso. Corrija o horário da escala, na seção 3 (Sobreaviso).');
+      escalas.forEach(s => {
+        const x = intersec(h.a, h.b, s.a, s.b);
+        erro('sob', s.id, 'Você lançou hora extra das ' + fmtHora(x[0]) + ' às ' + fmtHora(x[1]) + ' de ' + fmtData(Math.floor(x[0] / MIN_DIA)) +
+          ', dentro desta escala. Quem está trabalhando não está de sobreaviso, e o mesmo período não é pago duas vezes: vale a hora extra. ' +
+          'Corrija o horário da escala para ela não cobrir esse período. ' +
+          'Se você foi chamado no meio do sobreaviso, mantenha a escala e lance esse período em Acionamentos, e não em Horas extras.');
+      });
+    }
+  });
+  sob.forEach((s, k) => {
+    if (sob.slice(0, k).some(g => intersec(s.a, s.b, g.a, g.b))) erro('sob', s.id, 'Esta escala coincide com outra escala já lançada.');
+  });
+  aci.forEach((c, k) => {
+    if (!sob.some(s => c.a >= s.a && c.a < s.b)) erro('aci', c.id, 'O início deste acionamento não está dentro de nenhuma escala de sobreaviso lançada. Se você não estava de sobreaviso, lance como hora extra.');
+    conferirNormal(c, 'aci');
+    if (aci.slice(0, k).some(g => intersec(c.a, c.b, g.a, g.b))) erro('aci', c.id, 'Este período coincide com outro acionamento já lançado.');
+    if (he.some(h => intersec(c.a, c.b, h.a, h.b))) erro('aci', c.id, 'Este período coincide com uma hora extra já lançada.');
+  });
+  if (R.temErro) return R;
+
+  /* ---- Partes 2 e 4: horas extras e acionamentos ---- */
+  const porInicio = (x, y) => x.a - y.a;
+  he.sort(porInicio).forEach(h => R.he.push(...precificar(h.a, h.b, hora, cfg, 1)));
+  aci.sort(porInicio).forEach(c => R.aci.push(...precificar(c.a, c.b, hora, cfg, Math.max(1, cfg.minimoAcionamentoMin / (c.b - c.a)))));
+
+  /* ---- Parte 3: sobreaviso ---- */
+  sob.sort(porInicio).forEach(s => {
+    const total = s.b - s.a;
+    const normal = periodosNormais(s.a, s.b, horario, cfg).reduce((t, x) => t + x[1] - x[0], 0);
+    const acionado = aci.reduce((t, c) => { const x = intersec(s.a, s.b, c.a, c.b); return t + (x ? x[1] - x[0] : 0); }, 0);
+    const pagas = total - normal - acionado;
+    R.sob.push({ a: s.a, b: s.b, total, normal, acionado, pagas, valor: round2((pagas / 60) * R.base.horaSob) });
+  });
+
+  /* ---- Avisos ---- */
+  const porDia = {};
+  [...R.he, ...R.aci].forEach(l => { porDia[l.dia] = (porDia[l.dia] || 0) + l.min; });
+  Object.keys(porDia).map(Number).sort((x, y) => x - y).forEach(dia => {
+    if (porDia[dia] > 120) R.avisos.push(fmtData(dia) + ': ' + fmtDur(porDia[dia]) + ' de trabalho extra no dia (o limite legal é de 2 horas por dia, CLT art. 59).');
+  });
+  const foraDoMes = new Set();
+  [...he, ...sob, ...aci].forEach(l => { const x = partes(Math.floor(l.a / MIN_DIA)); if (x.a !== ano || x.m !== +ent.mes) foraDoMes.add(Math.floor(l.a / MIN_DIA)); });
+  if (foraDoMes.size) R.avisos.push('Há lançamentos fora do mês de referência, nos dias: ' + [...foraDoMes].sort((x, y) => x - y).map(fmtDataLonga).join(', ') + '.');
+
+  const soma = lista => round2(lista.reduce((t, l) => t + l.valor, 0));
+  R.totais = { he: soma(R.he), sob: soma(R.sob), aci: soma(R.aci) };
+  R.totais.geral = round2(R.totais.he + R.totais.sob + R.totais.aci);
+  return R;
+}
+
+/* ====================== Modelo do relatório (tela e PDF) ====================== */
+function montarRelatorio(ent, R, cfg) {
+  const b = R.base, h = b.horario;
+  const per = lista => lista.map(([e, s]) => fmtHora(e) + ' às ' + fmtHora(s)).join(' e ');
+  const horasDec = min => fmtExato(min / 60);
+  const colTrab = [
+    { t: 'Data', w: .14 }, { t: 'Horário', w: .17 }, { t: 'Tipo', w: .31 },
+    { t: 'Horas', w: .10, d: 1 }, { t: 'Fator', w: .10, d: 1 }, { t: 'Valor', w: .18, d: 1 }
+  ];
+  const linhasTrab = lista => lista.map(l => [fmtData(l.dia), fmtHora(l.ini) + ' às ' + fmtHora(l.fim), l.tipo, fmtExato(l.horas), fmtNum(l.fator), fmtMoeda(l.valor)]);
+  const dataHora = t => fmtData(Math.floor(t / MIN_DIA)) + ' ' + fmtHora(t);
+  const secoes = [];
+  if (R.he.length) secoes.push({ titulo: '1. Horas extras', colunas: colTrab, linhas: linhasTrab(R.he), subtotal: fmtMoeda(R.totais.he) });
+  if (R.sob.length) secoes.push({
+    titulo: '2. Sobreaviso (hora a R$ ' + fmtExato(b.horaSob) + ')',
+    colunas: [
+      { t: 'Início', w: .17 }, { t: 'Fim', w: .17 }, { t: 'Horas de\nescala', w: .10, d: 1 },
+      { t: 'Horário normal\n(descontado)', w: .14, d: 1 }, { t: 'Horas acionado\n(descontadas)', w: .14, d: 1 },
+      { t: 'Horas de sobre-\naviso pagas', w: .13, d: 1 }, { t: 'Valor', w: .15, d: 1 }
+    ],
+    linhas: R.sob.map(s => [dataHora(s.a), dataHora(s.b), horasDec(s.total), horasDec(s.normal), horasDec(s.acionado), horasDec(s.pagas), fmtMoeda(s.valor)]),
+    subtotal: fmtMoeda(R.totais.sob)
+  });
+  if (R.aci.length) secoes.push({ titulo: '3. Acionamentos', colunas: colTrab, linhas: linhasTrab(R.aci), subtotal: fmtMoeda(R.totais.aci) });
+
+  const fr = cfg.divisorSobreaviso === 3 ? '1/3' : '1/' + cfg.divisorSobreaviso;
+  return {
+    titulo: 'Relatório de horas extras e sobreaviso',
+    cabecalho: [
+      ['Colaborador', String(ent.nome).trim().replace(/\s+/g, ' ').slice(0, 80)], null,
+      ['Mês de referência', MESES[b.mes - 1] + ' de ' + b.ano], ['Salário bruto', fmtMoeda(b.salario)],
+      ['Jornada semanal', fmtNum(b.jornada, Number.isInteger(b.jornada) ? 0 : 2) + ' horas'], ['Divisor mensal', fmtNum(b.divisor, Number.isInteger(b.divisor) ? 0 : 2)],
+      ['Hora normal', 'R$ ' + fmtExato(b.hora)], ['Hora de sobreaviso', 'R$ ' + fmtExato(b.horaSob)],
+      ['Horário de segunda a sexta', per(h.semana)], ['Horário de sábado', h.sabado.length ? per(h.sabado) : 'Não trabalha']
+    ],
+    secoes,
+    resumo: [['Horas extras', fmtMoeda(R.totais.he)], ['Sobreaviso', fmtMoeda(R.totais.sob)], ['Acionamentos', fmtMoeda(R.totais.aci)]],
+    total: fmtMoeda(R.totais.geral),
+    avisos: R.avisos,
+    regras: [
+      'Hora normal = salário bruto ÷ (jornada semanal × 5).',
+      'Hora extra: acréscimo de ' + cfg.pctDiaUtil + '% de segunda a sexta, ' + cfg.pctSabado + '% aos sábados e ' + cfg.pctDomingoFeriado + '% em domingos e feriados.',
+      'Trabalho entre 22h e 5h: adicional noturno de ' + cfg.pctNoturno + '% e hora reduzida (52min30s contam como 1 hora). O acréscimo de hora extra incide sobre a hora já com o adicional noturno. A coluna Fator é o multiplicador aplicado à hora normal.',
+      'Sobreaviso: ' + fr + ' da hora normal por hora à disposição, descontados o horário normal de trabalho e as horas de acionamento, que são pagas como hora extra.' +
+        (cfg.minimoAcionamentoMin > 0 ? ' Mínimo de ' + cfg.minimoAcionamentoMin + ' minutos pagos por acionamento.' : ''),
+      'Cada linha é calculada como horas × hora normal × fator, com a hora normal sem arredondamento, e arredondada para centavos. Os subtotais somam as linhas.',
+      'Valores brutos. Os reflexos em DSR, férias e 13º e os descontos de INSS e IRRF são calculados pela folha de pagamento.'
+    ]
+  };
+}
+
+/* ============================ Gerador de PDF ============================ */
+function gerarPdf(rel) {
+  const W = 595.28, H = 841.89, M = 42, LT = W - 2 * M;
+  const paginas = []; let ops, y;
+  const cv = document.createElement('canvas').getContext('2d');
+  const larg = (s, tam, neg) => { cv.font = (neg ? 'bold ' : '') + tam + 'px Arial, Helvetica, sans-serif'; return cv.measureText(s).width; };
+  const n = v => v.toFixed(2);
+  const hex = s => {
+    let o = '';
+    for (const ch of String(s)) { let c = ch.charCodeAt(0); if (c > 255) c = (ch === '–' || ch === '—') ? 45 : 63; o += c.toString(16).padStart(2, '0'); }
+    return '<' + o + '>';
+  };
+  const novaPagina = () => { ops = []; paginas.push(ops); y = H - M; };
+  const BASE = 44;                                   // limite inferior do conteúdo (o rodapé fica em y = 26)
+  const garantir = alt => { if (y - alt < BASE) novaPagina(); };
+  const txt = (s, x, yBase, tam, neg, al) => {
+    const xx = al === 'd' ? x - larg(s, tam, neg) : x;
+    ops.push('BT /' + (neg ? 'F2' : 'F1') + ' ' + tam + ' Tf ' + n(xx) + ' ' + n(yBase) + ' Td ' + hex(s) + ' Tj ET');
+  };
+  const traco = (x1, y1, x2, y2, esp, cinza) => ops.push(esp + ' w ' + cinza + ' G ' + n(x1) + ' ' + n(y1) + ' m ' + n(x2) + ' ' + n(y2) + ' l S 0 G');
+  const fundo = (x, topo, w, alt, cinza) => ops.push(cinza + ' g ' + n(x) + ' ' + n(topo - alt) + ' ' + n(w) + ' ' + n(alt) + ' re f 0 g');
+  const quebrar = (s, tam, neg, max) => {
+    const linhas = []; let atual = '';
+    s.split(' ').forEach(p => { const t = atual ? atual + ' ' + p : p; if (larg(t, tam, neg) > max && atual) { linhas.push(atual); atual = p; } else atual = t; });
+    if (atual) linhas.push(atual);
+    return linhas;
+  };
+  const paragrafo = (s, tam, neg, recuo) => quebrar(s, tam, neg, LT - recuo).forEach(l => { garantir(tam + 4); txt(l, M + recuo, y - tam, tam, neg); y -= tam + 3.5; });
+
+  novaPagina();
+  txt(rel.titulo.toUpperCase(), M, y - 14, 14, true); y -= 22;
+  traco(M, y, W - M, y, 1, 0); y -= 8;
+  for (let i = 0; i < rel.cabecalho.length; i += 2) {
+    [rel.cabecalho[i], rel.cabecalho[i + 1]].forEach((par, k) => {
+      if (!par) return;
+      const x = M + k * (LT * 0.56), rot = par[0] + ': ';
+      txt(rot, x, y - 10, 9.5, true); txt(par[1], x + larg(rot, 9.5, true), y - 10, 9.5, false);
+    });
+    y -= 15;
+  }
+  y -= 6;
+
+  rel.secoes.forEach(sec => {
+    const xs = []; let acc = M; sec.colunas.forEach(c => { xs.push(acc); acc += c.w * LT; });
+    const cel = (s, i, yBase, tam, neg) => { const c = sec.colunas[i]; c.d ? txt(s, xs[i] + c.w * LT - 5, yBase, tam, neg, 'd') : txt(s, xs[i] + 5, yBase, tam, neg); };
+    const nl = Math.max(...sec.colunas.map(c => c.t.split('\n').length)), altCab = 7 + nl * 9.5;
+    const cabecalho = () => {
+      fundo(M, y, LT, altCab, 0.90);
+      sec.colunas.forEach((c, i) => { const ls = c.t.split('\n'); ls.forEach((s, k) => cel(s, i, y - 9.5 * (k + 1 + nl - ls.length) - 0.5, 8, true)); });
+      y -= altCab;
+    };
+    garantir(18 + altCab + 32);
+    txt(sec.titulo, M, y - 11, 11, true); y -= 18;
+    cabecalho();
+    sec.linhas.forEach(lin => {
+      if (y - 15 < BASE) { novaPagina(); cabecalho(); }
+      lin.forEach((s, i) => cel(s, i, y - 10.5, 9, false));
+      y -= 15; traco(M, y, W - M, y, 0.4, 0.8);
+    });
+    garantir(18);
+    const ult = sec.colunas.length - 1;
+    txt('Subtotal', xs[ult] - 5, y - 11, 9, true, 'd'); cel(sec.subtotal, ult, y - 11, 9, true);
+    y -= 26;
+  });
+
+  garantir(100);
+  txt('Resumo', M, y - 11, 11, true); y -= 18;
+  const xr = M + 230;
+  rel.resumo.forEach(([r, v]) => { txt(r, M + 5, y - 10, 9.5, false); txt(v, xr, y - 10, 9.5, false, 'd'); y -= 15; });
+  traco(M, y, xr + 5, y, 1, 0); y -= 3;
+  txt('TOTAL BRUTO', M + 5, y - 12, 11, true); txt(rel.total, xr, y - 12, 11, true, 'd'); y -= 28;
+
+  if (rel.avisos.length) {
+    garantir(40);
+    txt('Avisos', M, y - 11, 11, true); y -= 17;
+    rel.avisos.forEach(a => paragrafo('- ' + a, 9, false, 5));
+    y -= 10;
+  }
+  // As regras e as assinaturas ficam sempre juntas, para a assinatura nunca sair sozinha em uma página.
+  const linhasRegras = rel.regras.flatMap(r => quebrar('- ' + r, 8.5, false, LT - 5));
+  garantir(17 + linhasRegras.length * 12 + 58);
+  txt('Regras aplicadas', M, y - 11, 11, true); y -= 17;
+  linhasRegras.forEach(l => { txt(l, M + 5, y - 8.5, 8.5, false); y -= 12; });
+
+  y -= 44;
+  const la = (LT - 40) / 3;
+  ['Data', 'Colaborador', 'Gestor'].forEach((r, i) => { const x = M + i * (la + 20); traco(x, y, x + la, y, 0.6, 0); txt(r, x, y - 11, 9, false); });
+
+  const agora = new Date();
+  const carimbo = 'Gerado em ' + p2(agora.getDate()) + '/' + p2(agora.getMonth() + 1) + '/' + agora.getFullYear() + ' às ' + p2(agora.getHours()) + ':' + p2(agora.getMinutes());
+  paginas.forEach((pg, i) => {
+    ops = pg;
+    txt(carimbo, M, 26, 8, false); txt('Página ' + (i + 1) + ' de ' + paginas.length, W - M, 26, 8, false, 'd');
+  });
+
+  const objs = [];
+  const add = s => { objs.push(s); return objs.length; };
+  add('<< /Type /Catalog /Pages 2 0 R >>');
+  add('');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const filhos = [];
+  paginas.forEach(pg => {
+    const fluxo = pg.join('\n');
+    const c = add('<< /Length ' + fluxo.length + ' >>\nstream\n' + fluxo + '\nendstream');
+    filhos.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + c + ' 0 R >>') + ' 0 R');
+  });
+  objs[1] = '<< /Type /Pages /Kids [' + filhos.join(' ') + '] /Count ' + filhos.length + ' >>';
+  let pdf = '%PDF-1.4\n'; const pos = [];
+  objs.forEach((o, i) => { pos.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+  const xref = pdf.length;
+  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + pos.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+  pdf += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return pdf;   // somente caracteres ASCII
+}
+
+/* ================================ Tela ================================ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let seq = 0, ultimo = null;
+
+/* ---- Rascunho: guardado só neste navegador, por até 7 dias, e apagado ao baixar o PDF ---- */
+const CHAVE_RASCUNHO = 'horas-extras-rascunho', VALIDADE_RASCUNHO = 7 * 86400000;
+const CAMPOS_FIXOS = { nome: 'nome', mes: 'mes', ano: 'ano', salario: 'salario', jornada: 'jornada',
+  semE1: 'sem-e1', semS1: 'sem-s1', semE2: 'sem-e2', semS2: 'sem-s2', sabE1: 'sab-e1', sabS1: 'sab-s1' };
+let cofre = null;
+try { cofre = window.localStorage; cofre.getItem(CHAVE_RASCUNHO); } catch (e) { cofre = null; }
+
+function salvarRascunho(ent) {
+  if (!cofre) return;
+  try { cofre.setItem(CHAVE_RASCUNHO, JSON.stringify({ quando: Date.now(), ent })); } catch (e) { /* sem espaço ou bloqueado: segue sem guardar */ }
+}
+function apagarRascunho() {
+  if (!cofre) return;
+  try { cofre.removeItem(CHAVE_RASCUNHO); } catch (e) { /* nada a fazer */ }
+}
+function restaurarRascunho() {
+  if (!cofre) return false;
+  let r;
+  try { r = JSON.parse(cofre.getItem(CHAVE_RASCUNHO)); } catch (e) { r = null; }
+  if (!r || !r.ent || !(Date.now() - r.quando < VALIDADE_RASCUNHO)) { apagarRascunho(); return false; }
+  const e = r.ent;
+  Object.keys(CAMPOS_FIXOS).forEach(c => { if (e[c] != null) $(CAMPOS_FIXOS[c]).value = e[c]; });
+  GRUPOS.forEach(g => {
+    itens[g] = (Array.isArray(e[g]) ? e[g] : [])
+      .filter(l => l && CAMPOS[g].some(([c]) => l[c]))          // ignora linhas em branco
+      .map(l => ({ ...l, id: g + (++seq) }));
+  });
+  const d = new Date(r.quando);
+  $('rascunho').textContent = 'Recuperamos o que você tinha preenchido em ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' às ' +
+    p2(d.getHours()) + ':' + p2(d.getMinutes()) + '. Confira os dados antes de baixar o PDF.';
+  $('rascunho').hidden = false;
+  return true;
+}
+
+/* ---- Lançamentos: formulário em cima, itens já lançados na lista de baixo ---- */
+const GRUPOS = ['he', 'sob', 'aci'];
+const itens = { he: [], sob: [], aci: [] };
+const simples = [['data', 'Data', 'date'], ['ini', 'Início', 'time'], ['fim', 'Fim', 'time']];
+const CAMPOS = { he: simples, aci: simples,
+  sob: [['dataIni', 'Data de início', 'date'], ['horaIni', 'Hora de início', 'time'], ['dataFim', 'Data de fim', 'date'], ['horaFim', 'Hora de fim', 'time']] };
+const isoDia = dia => { const x = partes(dia); return x.a + '-' + p2(x.m) + '-' + p2(x.d); };
+const dataExtenso = s => { const d = diaAbs(s); return d === null ? '(sem data)' : fmtDataLonga(d) + ' (' + DIAS[partes(d).sem] + ')'; };
+
+function montarFormulario(g) {
+  const f = $('form-' + g);
+  f.innerHTML = CAMPOS[g].map(([c, r, t]) => '<label>' + r + ' <input type="' + t + '" data-c="' + c + '"></label>').join('') +
+    '<button type="submit">+ Adicionar</button><button type="button" class="remover" data-acao="limpar">Limpar</button>';
+  f.onsubmit = ev => { ev.preventDefault(); adicionar(g); };
+  f.oninput = () => { $('erro-novo-' + g).textContent = ''; atualizarBotao(); };
+  f.querySelector('[data-acao=limpar]').onclick = () => { f.reset(); $('erro-novo-' + g).textContent = ''; atualizarBotao(); f.querySelector('input').focus(); };
+}
+
+// O PDF só é liberado com o cálculo sem erros e sem nada digitado à espera do botão Adicionar.
+const NOME_SECAO = { he: 'Horas extras', sob: 'Sobreaviso', aci: 'Acionamentos' };
+function atualizarBotao() {
+  const pendentes = GRUPOS.filter(g => [...$('form-' + g).querySelectorAll('input')].some(i => i.value));
+  $('pendente-pdf').textContent = pendentes.length
+    ? 'Há um lançamento digitado e ainda não adicionado em: ' + pendentes.map(g => NOME_SECAO[g]).join(', ') +
+      '. Clique em "+ Adicionar" para incluí-lo ou em "Limpar" para descartá-lo. Enquanto isso, o PDF fica bloqueado.'
+    : '';
+  $('baixar').disabled = !ultimo || pendentes.length > 0;
+}
+
+function mensagensDeErro(R) {
+  const m = {};
+  GRUPOS.forEach(g => Object.keys(R.erros[g]).forEach(id => { m[id] = R.erros[g][id]; }));
+  return m;
+}
+
+function adicionar(g) {
+  const f = $('form-' + g), aviso = $('erro-novo-' + g), novo = { id: g + (++seq) };
+  f.querySelectorAll('[data-c]').forEach(i => { novo[i.dataset.c] = i.value; });
+  if (CAMPOS[g].every(([c]) => !novo[c])) { aviso.textContent = 'Preencha os campos antes de adicionar.'; return; }
+  if (g === 'sob') {                                 // completa a data de fim quando a escala vira a meia-noite
+    const d1 = diaAbs(novo.dataIni), i = hm(novo.horaIni), fim = hm(novo.horaFim);
+    if (d1 !== null && !novo.dataFim) novo.dataFim = novo.dataIni;
+    if (d1 !== null && i !== null && fim !== null && novo.dataFim === novo.dataIni && fim <= i) novo.dataFim = isoDia(d1 + 1);
+  }
+  const antes = lerEntrada(), depois = lerEntrada();
+  depois[g] = [...depois[g], novo];
+  const R = calcular(depois, CONFIG);
+  if (!R.base) { aviso.textContent = 'Antes de lançar, complete a seção 1 (Seus dados).'; return; }
+  let erros = R.erros[g][novo.id];
+  if (!erros) {                                      // o novo lançamento não pode criar erro em outro já lançado
+    const jaHavia = mensagensDeErro(calcular(antes, CONFIG)), agora = mensagensDeErro(R);
+    const criado = Object.keys(agora).find(id => !jaHavia[id]);
+    if (criado) erros = ['Este lançamento entra em conflito com outro já lançado. ' + agora[criado][0]];
+  }
+  if (erros) { aviso.innerHTML = erros.map(esc).join('<br>'); return; }
+  aviso.textContent = '';
+  itens[g].push(novo);
+  f.reset(); f.querySelector('input').focus();
+  atualizar();
+}
+
+function descrever(g, l) {
+  if (g === 'sob') return dataExtenso(l.dataIni) + ' às ' + l.horaIni + ' até ' + dataExtenso(l.dataFim) + ' às ' + l.horaFim;
+  const i = hm(l.ini), fim = hm(l.fim);
+  return dataExtenso(l.data) + ', das ' + l.ini + ' às ' + l.fim + (i !== null && fim !== null && fim <= i ? ' (termina no dia seguinte)' : '');
+}
+
+function desenharListas(R) {
+  GRUPOS.forEach(g => {
+    const caixa = $('lista-' + g); caixa.innerHTML = '';
+    if (!itens[g].length) { caixa.innerHTML = '<div class="vazio">Nenhum lançamento.</div>'; return; }
+    const titulo = document.createElement('h3'); titulo.textContent = 'Lançados'; caixa.appendChild(titulo);
+    const chave = l => (g === 'sob' ? l.dataIni + ' ' + l.horaIni : l.data + ' ' + l.ini);
+    [...itens[g]].sort((x, y) => chave(x).localeCompare(chave(y))).forEach(l => {
+      const erros = R.erros[g][l.id] || [], div = document.createElement('div');
+      div.className = 'item' + (erros.length ? ' invalido' : '');
+      div.innerHTML = '<div class="item-topo"><span class="item-texto">' + esc(descrever(g, l)) + '</span>' +
+        '<button type="button" class="pequeno" data-acao="editar">Editar</button><button type="button" class="pequeno" data-acao="excluir">Excluir</button></div>' +
+        '<div class="erro">' + erros.map(esc).join('<br>') + '</div>';
+      div.querySelector('[data-acao=excluir]').onclick = () => { itens[g] = itens[g].filter(x => x.id !== l.id); atualizar(); };
+      div.querySelector('[data-acao=editar]').onclick = () => {
+        itens[g] = itens[g].filter(x => x.id !== l.id);
+        const f = $('form-' + g);
+        f.querySelectorAll('[data-c]').forEach(i => { i.value = l[i.dataset.c] || ''; });
+        $('erro-novo-' + g).textContent = '';
+        atualizar(); f.querySelector('input').focus();
+      };
+      caixa.appendChild(div);
+    });
+  });
+}
+
+function lerEntrada() {
+  const lista = grupo => itens[grupo].map(l => ({ ...l }));
+  return {
+    nome: $('nome').value, mes: $('mes').value, ano: $('ano').value, salario: $('salario').value, jornada: $('jornada').value,
+    semE1: $('sem-e1').value, semS1: $('sem-s1').value, semE2: $('sem-e2').value, semS2: $('sem-s2').value,
+    sabE1: $('sab-e1').value, sabS1: $('sab-s1').value,
+    he: lista('he'), sob: lista('sob'), aci: lista('aci')
+  };
+}
+
+function tabelaHtml(sec) {
+  const th = sec.colunas.map(c => '<th' + (c.d ? ' class="d"' : '') + '>' + esc(c.t).replace('\n', '<br>') + '</th>').join('');
+  const tr = sec.linhas.map(l => '<tr>' + l.map((v, i) => '<td' + (sec.colunas[i].d ? ' class="d"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('');
+  return '<h3>' + esc(sec.titulo) + '</h3><div class="rolagem"><table><thead><tr>' + th + '</tr></thead><tbody>' + tr +
+    '</tbody><tfoot><tr><td class="d" colspan="' + (sec.colunas.length - 1) + '">Subtotal</td><td class="d">' + esc(sec.subtotal) + '</td></tr></tfoot></table></div>';
+}
+
+function atualizar(evento) {
+  const ent = lerEntrada(), R = calcular(ent, CONFIG);
+  if (evento !== 'inicio') salvarRascunho(ent);
+  $('erro-dados').innerHTML = R.errosDados.map(esc).join('<br>');
+  $('base').hidden = !R.base;
+  if (R.base) $('base').innerHTML = 'Divisor mensal: <b>' + fmtNum(R.base.divisor, Number.isInteger(R.base.divisor) ? 0 : 2) + '</b> &nbsp;·&nbsp; Hora normal: <b>R$ ' + fmtExato(R.base.hora) +
+    '</b> &nbsp;·&nbsp; Hora de sobreaviso: <b>R$ ' + fmtExato(R.base.horaSob) + '</b>';
+  desenharListas(R);
+
+  let html = ''; ultimo = null;
+  if (R.faltas.length) html = '<div class="pendente">Para calcular, falta informar:<ul>' + R.faltas.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul></div>';
+  else if (R.temErro) html = '<div class="erro">Corrija os itens marcados em vermelho para ver o cálculo.</div>';
+  else if (!R.temLancamento) html = '<div class="pendente">Adicione ao menos uma hora extra, uma escala de sobreaviso ou um acionamento.</div>';
+  else {
+    const rel = montarRelatorio(ent, R, CONFIG);
+    ultimo = { rel, ent };
+    html = rel.secoes.map(tabelaHtml).join('');
+    if (rel.avisos.length) html += '<div class="avisos"><b>Avisos (vão para o relatório)</b><ul>' + rel.avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>';
+    html += '<h3>Resumo</h3><table class="resumo"><tbody>' + rel.resumo.map(([r, v]) => '<tr><td>' + esc(r) + '</td><td class="d">' + esc(v) + '</td></tr>').join('') +
+      '<tr class="total"><td>Total bruto</td><td class="d">' + esc(rel.total) + '</td></tr></tbody></table>';
+  }
+  $('resultado').innerHTML = html;
+  atualizarBotao();
+}
+
+// Quando a página está publicada no Claude, o download passa pela confirmação do visualizador.
+let salvarPublicado = null;
+const publicada = !!(window.claude && window.claude.use);
+if (publicada) window.claude.use('downloads').then(d => { salvarPublicado = d; }, () => { salvarPublicado = null; });
+
+async function baixar() {
+  if (!ultimo) return;
+  const pdf = gerarPdf(ultimo.rel), e = ultimo.ent, nota = $('rascunho');
+  const nome = String(e.nome).trim().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  const arquivo = 'horas-extras-' + e.ano + '-' + p2(e.mes) + '-' + (nome || 'relatorio') + '.pdf';
+  const blob = new Blob([pdf], { type: 'application/pdf' });
+  if (publicada) {
+    if (!salvarPublicado) {
+      nota.textContent = 'Não foi possível baixar o PDF nesta visualização. Abra a página em um navegador no computador e tente de novo.';
+      nota.hidden = false; return;
+    }
+    try { await salvarPublicado.save({ filename: arquivo, data: blob }); }
+    catch (err) {
+      nota.textContent = err && err.code === 'declined'
+        ? 'Download cancelado. O preenchimento continua guardado; clique em "Baixar relatório em PDF" quando quiser.'
+        : 'Não foi possível baixar o PDF agora. Espere alguns segundos e tente de novo.';
+      nota.hidden = false; return;
+    }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = arquivo;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  apagarRascunho();
+  nota.textContent = 'Relatório baixado. O preenchimento guardado neste navegador foi apagado; o que está na tela some ao fechar a página.';
+  nota.hidden = false;
+}
+
+// "Limpar tudo" pede um segundo clique no próprio botão (caixas de confirmação do navegador nem sempre aparecem).
+let limparArmado = 0;
+function limparTudo() {
+  const botao = $('limpar');
+  if (Date.now() - limparArmado > 6000) {
+    limparArmado = Date.now(); botao.textContent = 'Clique de novo para apagar tudo';
+    setTimeout(() => { if (limparArmado && Date.now() - limparArmado >= 6000) { limparArmado = 0; botao.textContent = 'Limpar tudo'; } }, 6100);
+    return;
+  }
+  limparArmado = 0; botao.textContent = 'Limpar tudo';
+  apagarRascunho();
+  Object.values(CAMPOS_FIXOS).forEach(id => { $(id).value = ''; });
+  const hoje = new Date();
+  $('mes').value = hoje.getMonth() + 1; $('ano').value = hoje.getFullYear();
+  GRUPOS.forEach(g => { itens[g] = []; $('form-' + g).reset(); $('erro-novo-' + g).textContent = ''; });
+  $('rascunho').hidden = true;
+  atualizar('inicio');
+}
+
+(function iniciar() {
+  const hoje = new Date();
+  $('mes').value = hoje.getMonth() + 1; $('ano').value = hoje.getFullYear();
+  GRUPOS.forEach(montarFormulario);
+  // Só os dados da seção 1 recalculam ao digitar; os lançamentos entram pelo botão Adicionar.
+  const aoDigitar = ev => { if (!ev.target.closest('form')) atualizar(); };
+  document.addEventListener('input', aoDigitar);
+  document.addEventListener('change', aoDigitar);
+  $('baixar').onclick = baixar;
+  $('limpar').onclick = limparTudo;
+  restaurarRascunho();
+  atualizar('inicio');
+})();
+</script>
+</body>
+</html>
