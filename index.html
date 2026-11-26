@@ -29,6 +29,9 @@
   .largo { flex: 1 1 260px; }
   .medio { width: 150px; }
   .curto { width: 100px; }
+  .hora { width: 84px; }
+  .data { width: 126px; }
+  .avisos:empty { display: none; }
   h3 { font-size: 14px; margin: 16px 0 8px; }
   .base { margin-top: 14px; padding: 10px 12px; background: var(--cor-clara); border-radius: 6px; font-size: 14px; }
   .linha { padding: 10px 0; border-top: 1px solid var(--linha); }
@@ -88,21 +91,21 @@
 
     <h3>Horário normal de segunda a sexta</h3>
     <div class="grade">
-      <label>Entrada <input type="time" id="sem-e1"></label>
-      <label>Saída para o intervalo <input type="time" id="sem-s1"></label>
-      <label>Volta do intervalo <input type="time" id="sem-e2"></label>
-      <label>Saída <input type="time" id="sem-s2"></label>
+      <label>Entrada <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sem-e1"></label>
+      <label>Saída para o intervalo <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sem-s1"></label>
+      <label>Volta do intervalo <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sem-e2"></label>
+      <label>Saída <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sem-s2"></label>
     </div>
     <p class="dica" style="margin:6px 0 0">Sem intervalo? Preencha só os dois primeiros campos.</p>
 
     <h3>Horário normal de sábado</h3>
     <div class="grade">
-      <label>Entrada <input type="time" id="sab-e1"></label>
-      <label>Saída <input type="time" id="sab-s1"></label>
+      <label>Entrada <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sab-e1"></label>
+      <label>Saída <input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" id="sab-s1"></label>
     </div>
     <p class="dica" style="margin:6px 0 0">Deixe em branco se não trabalha aos sábados.</p>
 
-    <div class="erro" id="erro-dados"></div>
+    <div class="avisos" id="erro-dados" style="margin:12px 0 0"></div>
     <div class="base" id="base" hidden></div>
   </section>
 
@@ -276,7 +279,7 @@ function calcular(ent, cfg) {
   const periodo = (e, s, rotulo) => {
     if (!e && !s) return null;
     const a = hm(e), b = hm(s);
-    if (a === null || b === null || a === b) { R.errosDados.push('O horário de ' + rotulo + ' está incompleto.'); return null; }
+    if (a === null || b === null || a === b) { R.errosDados.push('O horário de ' + rotulo + ' está incompleto ou inválido (use hh:mm, de 00:00 a 23:59).'); return null; }
     return [a, b];
   };
   const horario = {
@@ -599,9 +602,56 @@ const CAMPOS = { he: simples, aci: simples,
 const isoDia = dia => { const x = partes(dia); return x.a + '-' + p2(x.m) + '-' + p2(x.d); };
 const dataExtenso = s => { const d = diaAbs(s); return d === null ? '(sem data)' : fmtDataLonga(d) + ' (' + DIAS[partes(d).sem] + ')'; };
 
+/* ---- Campos de data e hora: texto com máscara, sempre no formato brasileiro (dd/mm/aaaa e hh:mm) ---- */
+const soDigitos = s => String(s || '').replace(/\D/g, '');
+function mascaraHora(v) {
+  const p = v.split(':');
+  if (p.length > 1 && soDigitos(p[0]).length < 2) return soDigitos(p[0]) + ':' + soDigitos(p[1]).slice(0, 2);   // ex.: 9:30
+  const d = soDigitos(v).slice(0, 4);
+  return d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+}
+function completaHora(v) {            // ao sair do campo: 9 -> 09:00, 930 -> 09:30, 9:30 -> 09:30
+  v = String(v || '').trim();
+  const p = v.split(':');
+  let h, m;
+  if (p.length > 1 && soDigitos(p[0]).length < 2) { h = soDigitos(p[0]); m = soDigitos(p[1]); }
+  else {
+    const d = soDigitos(v);
+    if (d.length <= 2) { h = d; m = ''; }
+    else if (d.length === 3 && +d.slice(0, 2) > 23) { h = d.slice(0, 1); m = d.slice(1); }   // 930 -> 09:30
+    else { h = d.slice(0, 2); m = d.slice(2, 4); }
+  }
+  if (!h) return v;
+  return h.padStart(2, '0') + ':' + m.padEnd(2, '0').slice(0, 2);
+}
+function mascaraData(v) {
+  const p = v.split('/');
+  if (p.length > 1 && p.slice(0, -1).some(x => soDigitos(x).length < 2))       // ex.: 5/3/2026
+    return p.slice(0, 3).map((x, i) => soDigitos(x).slice(0, i === 2 ? 4 : 2)).join('/');
+  const d = soDigitos(v).slice(0, 8);
+  return d.slice(0, 2) + (d.length > 2 ? '/' + d.slice(2, 4) : '') + (d.length > 4 ? '/' + d.slice(4) : '');
+}
+function completaData(v) {            // ao sair do campo: 26 -> 26/mês/ano de referência; 2611 -> 26/11/ano; 261126 -> 26/11/2026
+  v = String(v || '').trim();
+  let d, m, a;
+  if (v.includes('/')) [d, m = '', a = ''] = v.split('/').map(soDigitos);
+  else { const x = soDigitos(v); d = x.slice(0, 2); m = x.slice(2, 4); a = x.slice(4, 8); }
+  if (!d) return v;
+  if (!m) m = String($('mes').value || '');
+  if (!a) a = String($('ano').value || '');
+  if (a.length === 2) a = '20' + a;
+  if (!m || a.length !== 4) return v;
+  return d.padStart(2, '0') + '/' + m.padStart(2, '0') + '/' + a;
+}
+const dataParaIso = v => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || ''); if (!m) return null; const iso = m[3] + '-' + m[2] + '-' + m[1]; return diaAbs(iso) === null ? null : iso; };
+const isoParaData = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || ''); };
+const campoHtml = (tipo, extra) => tipo === 'date'
+  ? '<input type="text" class="data" data-tipo="data" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off" ' + extra + '>'
+  : '<input type="text" class="hora" data-tipo="hora" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" ' + extra + '>';
+
 function montarFormulario(g) {
   const f = $('form-' + g);
-  f.innerHTML = CAMPOS[g].map(([c, r, t]) => '<label>' + r + ' <input type="' + t + '" data-c="' + c + '"></label>').join('') +
+  f.innerHTML = CAMPOS[g].map(([c, r, t]) => '<label>' + r + ' ' + campoHtml(t, 'data-c="' + c + '"') + '</label>').join('') +
     '<button type="submit">+ Adicionar</button><button type="button" class="remover" data-acao="limpar">Limpar</button>';
   f.onsubmit = ev => { ev.preventDefault(); adicionar(g); };
   f.oninput = () => { $('erro-novo-' + g).textContent = ''; atualizarBotao(); };
@@ -627,7 +677,20 @@ function mensagensDeErro(R) {
 
 function adicionar(g) {
   const f = $('form-' + g), aviso = $('erro-novo-' + g), novo = { id: g + (++seq) };
-  f.querySelectorAll('[data-c]').forEach(i => { novo[i.dataset.c] = i.value; });
+  let invalido = '';
+  f.querySelectorAll('[data-c]').forEach(i => {       // completa o que foi digitado (ex.: 26 -> 26/11/2026) e confere o formato
+    if (i.dataset.tipo === 'data') {
+      i.value = completaData(i.value);
+      const iso = dataParaIso(i.value);
+      if (i.value && !iso && !invalido) invalido = 'A data "' + i.value + '" não existe ou está incompleta. Use dd/mm/aaaa.';
+      novo[i.dataset.c] = iso || '';
+    } else {
+      i.value = completaHora(i.value);
+      if (i.value && hm(i.value) === null && !invalido) invalido = 'A hora "' + i.value + '" não é válida. Use hh:mm, de 00:00 a 23:59.';
+      novo[i.dataset.c] = i.value;
+    }
+  });
+  if (invalido) { aviso.textContent = invalido; return; }
   if (CAMPOS[g].every(([c]) => !novo[c])) { aviso.textContent = 'Preencha os campos antes de adicionar.'; return; }
   if (g === 'sob') {                                 // completa a data de fim quando a escala vira a meia-noite
     const d1 = diaAbs(novo.dataIni), i = hm(novo.horaIni), fim = hm(novo.horaFim);
@@ -679,7 +742,7 @@ function desenharListas(R) {
       div.querySelector('[data-acao=editar]').onclick = () => {
         itens[g] = itens[g].filter(x => x.id !== l.id);
         const f = $('form-' + g);
-        f.querySelectorAll('[data-c]').forEach(i => { i.value = l[i.dataset.c] || ''; });
+        f.querySelectorAll('[data-c]').forEach(i => { i.value = i.dataset.tipo === 'data' ? isoParaData(l[i.dataset.c]) : (l[i.dataset.c] || ''); });
         $('erro-novo-' + g).textContent = '';
         atualizar(); f.querySelector('input').focus();
       };
@@ -716,7 +779,7 @@ function atualizar(evento) {
 
   let html = ''; ultimo = null;
   if (R.faltas.length) html = '<div class="pendente">Para calcular, falta informar:<ul>' + R.faltas.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul></div>';
-  else if (R.temErro) html = '<div class="erro">Corrija os itens marcados em vermelho para ver o cálculo.</div>';
+  else if (R.temErro) html = '<div class="erro">Corrija os itens destacados acima para ver o cálculo.</div>';
   else if (!R.temLancamento) html = '<div class="pendente">Adicione ao menos uma hora extra, uma escala de sobreaviso ou um acionamento.</div>';
   else {
     const rel = montarRelatorio(ent, R, CONFIG);
@@ -789,7 +852,19 @@ function limparTudo() {
   $('mes').value = hoje.getMonth() + 1; $('ano').value = hoje.getFullYear();
   GRUPOS.forEach(montarFormulario);
   // Só os dados da seção 1 recalculam ao digitar; os lançamentos entram pelo botão Adicionar.
-  const aoDigitar = ev => { if (!ev.target.closest('form')) atualizar(); };
+  // Os campos de hora da seção 1 só recalculam ao sair do campo, para não mostrar erro no meio da digitação.
+  const aoDigitar = ev => { if (!ev.target.closest('form') && ev.target.dataset.tipo !== 'hora') atualizar(); };
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (t.dataset.tipo === 'hora') t.value = mascaraHora(t.value);
+    else if (t.dataset.tipo === 'data') t.value = mascaraData(t.value);
+  }, true);
+  document.addEventListener('focusout', ev => {
+    const t = ev.target;
+    if (!t.dataset || !t.dataset.tipo) return;
+    t.value = t.dataset.tipo === 'hora' ? completaHora(t.value) : completaData(t.value);
+    if (t.closest('form')) atualizarBotao(); else atualizar();
+  });
   document.addEventListener('input', aoDigitar);
   document.addEventListener('change', aoDigitar);
   $('baixar').onclick = baixar;
