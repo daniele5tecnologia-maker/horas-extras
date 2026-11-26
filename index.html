@@ -686,7 +686,8 @@ function adicionar(g) {
       novo[i.dataset.c] = iso || '';
     } else {
       i.value = completaHora(i.value);
-      if (i.value && hm(i.value) === null && !invalido) invalido = 'A hora "' + i.value + '" não é válida. Use hh:mm, de 00:00 a 23:59.';
+      if (i.value && hm(i.value) === null && !invalido) invalido = i.value === '24:00' ? 'Para meia-noite, digite 00:00.'
+        : 'A hora "' + i.value + '" não é válida. Use hh:mm, de 00:00 a 23:59.';
       novo[i.dataset.c] = i.value;
     }
   });
@@ -755,8 +756,9 @@ function lerEntrada() {
   const lista = grupo => itens[grupo].map(l => ({ ...l }));
   return {
     nome: $('nome').value, mes: $('mes').value, ano: $('ano').value, salario: $('salario').value, jornada: $('jornada').value,
-    semE1: $('sem-e1').value, semS1: $('sem-s1').value, semE2: $('sem-e2').value, semS2: $('sem-s2').value,
-    sabE1: $('sab-e1').value, sabS1: $('sab-s1').value,
+    // completaHora aqui garante o cálculo certo mesmo que o campo ainda não tenha sido formatado (ex.: "8" vale 08:00)
+    semE1: completaHora($('sem-e1').value), semS1: completaHora($('sem-s1').value), semE2: completaHora($('sem-e2').value), semS2: completaHora($('sem-s2').value),
+    sabE1: completaHora($('sab-e1').value), sabS1: completaHora($('sab-s1').value),
     he: lista('he'), sob: lista('sob'), aci: lista('aci')
   };
 }
