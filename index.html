@@ -82,8 +82,8 @@
         </select>
       </label>
       <label>Ano <input id="ano" class="curto" inputmode="numeric" maxlength="4"></label>
-      <label>Salário bruto mensal (R$) <input id="salario" class="medio" inputmode="decimal" placeholder="6.600,00" autocomplete="off"></label>
-      <label>Jornada semanal (horas) <input id="jornada" class="curto" inputmode="decimal" placeholder="44" autocomplete="off"></label>
+      <label>Salário bruto mensal (R$) <input id="salario" class="medio" inputmode="decimal" autocomplete="off"></label>
+      <label>Jornada semanal (horas) <input id="jornada" class="curto" inputmode="decimal" autocomplete="off"></label>
     </div>
 
     <h3>Horário normal de segunda a sexta</h3>
@@ -637,7 +637,13 @@ function adicionar(g) {
   const antes = lerEntrada(), depois = lerEntrada();
   depois[g] = [...depois[g], novo];
   const R = calcular(depois, CONFIG);
-  if (!R.base) { aviso.textContent = 'Antes de lançar, complete a seção 1 (Seus dados).'; return; }
+  if (!R.base) {                                     // diz exatamente o que falta na seção 1
+    const partes1 = [];
+    if (R.faltas.length) partes1.push('Falta informar: ' + R.faltas.join(', ') + '.');
+    if (R.errosDados.length) partes1.push(R.errosDados.join(' '));
+    aviso.textContent = 'Antes de lançar, complete a seção 1 (Seus dados). ' + partes1.join(' ');
+    return;
+  }
   let erros = R.erros[g][novo.id];
   if (!erros) {                                      // o novo lançamento não pode criar erro em outro já lançado
     const jaHavia = mensagensDeErro(calcular(antes, CONFIG)), agora = mensagensDeErro(R);
